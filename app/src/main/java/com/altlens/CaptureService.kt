@@ -71,6 +71,7 @@ class CaptureService : Service() {
     private var emptyTicks = 0
     private var subtitleTopY = -1
     private var lastBottomPx = 0
+    private var holdUntil = 0L
     private var pendingKey = ""
     private var stableCount = 0
     private var lastKey = ""
@@ -141,7 +142,6 @@ class CaptureService : Service() {
         Engine.downloadModel { ok, msg ->
             if (!ok) {
                 Log.w("Altlens", "Model indirilemedi: $msg")
-                showSubtitle("Çeviri modeli yok. Uygulamadan modeli indir.")
             }
         }
         return START_NOT_STICKY
@@ -221,7 +221,7 @@ class CaptureService : Service() {
         val density = resources.displayMetrics.density
         var bottom = if (subtitleTopY > 0) {
             // Kutuyu, okunan altyazının hemen üstüne koy.
-            (rh - subtitleTopY) + (8 * density).toInt()
+            (rh - subtitleTopY) + (14 * density).toInt()
         } else {
             rh * (100 - quota.bandTopPct) / 100 + (12 * density).toInt()
         }
@@ -318,7 +318,7 @@ class CaptureService : Service() {
 
     /** OCR sonucundan, kendi çeviri kutumuzun altında kalan satırları atıp yalnızca oyunun altyazısını alır. */
     private fun onOcr(result: Text, topPx: Int) {
-        val pad = (16 * resources.displayMetrics.density).toInt()
+        val pad = (4 * resources.displayMetrics.density).toInt()
         val visible = overlay.boxVisible
         val boxBottom = rh - lastBottomPx
         val boxTop = boxBottom - overlay.boxHeight
@@ -328,7 +328,8 @@ class CaptureService : Service() {
                 val r = line.boundingBox ?: continue
                 val top = topPx + r.top
                 val bottom = topPx + r.bottom
-                if (visible && bottom >= boxTop - pad && top <= boxBottom + pad) continue
+                val center = (top + bottom) / 2
+                if (visible && center >= boxTop - pad && center <= boxBottom + pad) continue
                 lines.add(Pair(top, line.text))
             }
         }
@@ -349,7 +350,7 @@ class CaptureService : Service() {
     private fun onText(text: String) {
         if (text.isEmpty()) {
             emptyTicks++
-            if (emptyTicks >= 2) {
+            if (emptyTicks >= 3 && SystemClock.elapsedRealtime() >= holdUntil) {
                 pendingKey = ""
                 stableCount = 0
                 lastKey = ""
@@ -380,14 +381,15 @@ class CaptureService : Service() {
             }
             return
         }
-        Engine.translator.translate(text)
-            .addOnSuccessListener(exec) { tr ->
-                History.add(this, text, tr)
-                showSubtitle(tr)
+        Engine.translate(text, quota.online) { tr ->
+            worker?.post {
+                if (tr != null) {
+                    History.add(this, text, tr)
+                    holdUntil = SystemClock.elapsedRealtime() + 3500L + 60L * tr.length
+                    showSubtitle(tr)
+                }
             }
-            .addOnFailureListener(exec) { e ->
-                Log.w("Altlens", "çeviri hatası", e)
-            }
+        }
     }
 
     /** Süre yenilenince sıradaki satırları sırayla çevirir. */
@@ -406,11 +408,11 @@ class CaptureService : Service() {
             notifyUser("Süren yenilendi", "${items.size} bekleyen satır çevrildi. Uygulamada görebilirsin.")
             return
         }
-        Engine.translator.translate(items[i]).addOnCompleteListener(exec) { task ->
-            if (task.isSuccessful) {
-                History.add(this, items[i], task.result ?: "")
+        Engine.translate(items[i], quota.online) { tr ->
+            worker?.post {
+                if (tr != null) History.add(this, items[i], tr)
+                flushNext(items, i + 1)
             }
-            flushNext(items, i + 1)
         }
     }
 

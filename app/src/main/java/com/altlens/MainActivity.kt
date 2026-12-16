@@ -226,6 +226,18 @@ class MainActivity : Activity() {
         bandCard.addView(tv("Oyunun altyazısı ekranın neresindeyse o kısmı kapsayacak şekilde ayarla. Çeviri kutusu, bulunan altyazının hemen üstünde görünür.", 13f, MUTED))
         col.addView(bandCard)
 
+        // İnternetli çeviri
+        val onlineCard = card()
+        val sw = android.widget.Switch(this)
+        sw.text = "İnternetli çeviri (daha iyi kalite)"
+        sw.setTextColor(TEXT)
+        sw.textSize = 16f
+        sw.isChecked = quota.online
+        sw.setOnCheckedChangeListener { _, checked -> quota.online = checked }
+        onlineCard.addView(sw)
+        onlineCard.addView(tv("Açıkken önce internetten çevrilir, internet yoksa telefondaki modele geçilir.", 13f, MUTED))
+        col.addView(onlineCard)
+
         // Model
         val modelCard = card()
         modelCard.addView(tv("Türkçe çeviri modeli", 13f, MUTED))
@@ -351,7 +363,7 @@ class MainActivity : Activity() {
             openOverlaySettings()
             return
         }
-        if (!modelReady) {
+        if (!modelReady && !quota.online) {
             Toast.makeText(this, "Önce Türkçe çeviri modelini indir.", Toast.LENGTH_LONG).show()
             return
         }

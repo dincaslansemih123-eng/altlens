@@ -21,6 +21,13 @@ class Quota(context: Context) {
             p.edit().putInt("bandTop", v.coerceIn(40, 90)).apply()
         }
 
+    /** İnternetli çeviri (daha iyi kalite). Kapalıysa yalnızca telefondaki model kullanılır. */
+    var online: Boolean
+        get() = p.getBoolean("online", true)
+        set(v) {
+            p.edit().putBoolean("online", v).apply()
+        }
+
     private fun rollover() {
         val today = LocalDate.now().toString()
         if (p.getString("day", "") != today) {
