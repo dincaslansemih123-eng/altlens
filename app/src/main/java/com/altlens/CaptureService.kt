@@ -25,6 +25,7 @@ import android.util.DisplayMetrics
 import android.util.Log
 import android.view.Display
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import java.util.concurrent.Executor
 
 /**
@@ -68,6 +69,8 @@ class CaptureService : Service() {
     private var lastTickAt = 0L
     private var ocrBusy = false
     private var emptyTicks = 0
+    private var subtitleTopY = -1
+    private var lastBottomPx = 0
     private var pendingKey = ""
     private var stableCount = 0
     private var lastKey = ""
@@ -215,9 +218,16 @@ class CaptureService : Service() {
 
     private fun showSubtitle(text: String) {
         val w = rw
-        val h = rh
-        val band = quota.bandTopPct
-        main.post { overlay.setSubtitle(text, w, h, band) }
+        val density = resources.displayMetrics.density
+        var bottom = if (subtitleTopY > 0) {
+            // Kutuyu, okunan altyazının hemen üstüne koy.
+            (rh - subtitleTopY) + (8 * density).toInt()
+        } else {
+            rh * (100 - quota.bandTopPct) / 100 + (12 * density).toInt()
+        }
+        bottom = bottom.coerceIn(0, (rh * 0.85f).toInt())
+        if (text.isNotEmpty()) lastBottomPx = bottom
+        main.post { overlay.setSubtitle(text, w, bottom) }
     }
 
     // ---------------------------------------------------------------- ekran okuma
@@ -264,11 +274,12 @@ class CaptureService : Service() {
             return
         }
         ocrBusy = true
+        val topPx = rh * quota.bandTopPct / 100
         Engine.recognizer.process(InputImage.fromBitmap(bmp, 0))
             .addOnSuccessListener(exec) { result ->
                 ocrBusy = false
                 bmp.recycle()
-                onText(clean(result.text))
+                onOcr(result, topPx)
             }
             .addOnFailureListener(exec) {
                 ocrBusy = false
@@ -305,6 +316,27 @@ class CaptureService : Service() {
         }
     }
 
+    /** OCR sonucundan, kendi çeviri kutumuzun altında kalan satırları atıp yalnızca oyunun altyazısını alır. */
+    private fun onOcr(result: Text, topPx: Int) {
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val visible = overlay.boxVisible
+        val boxBottom = rh - lastBottomPx
+        val boxTop = boxBottom - overlay.boxHeight
+        val lines = ArrayList<Pair<Int, String>>()
+        for (block in result.textBlocks) {
+            for (line in block.lines) {
+                val r = line.boundingBox ?: continue
+                val top = topPx + r.top
+                val bottom = topPx + r.bottom
+                if (visible && bottom >= boxTop - pad && top <= boxBottom + pad) continue
+                lines.add(Pair(top, line.text))
+            }
+        }
+        lines.sortBy { it.first }
+        subtitleTopY = if (lines.isEmpty()) -1 else lines[0].first
+        onText(clean(lines.joinToString(" ") { it.second }))
+    }
+
     private fun clean(raw: String): String {
         val t = raw.replace('\n', ' ').replace(Regex("\\s+"), " ").trim()
         if (t.length < 3) return ""
@@ -317,7 +349,7 @@ class CaptureService : Service() {
     private fun onText(text: String) {
         if (text.isEmpty()) {
             emptyTicks++
-            if (emptyTicks >= 3) {
+            if (emptyTicks >= 2) {
                 pendingKey = ""
                 stableCount = 0
                 lastKey = ""

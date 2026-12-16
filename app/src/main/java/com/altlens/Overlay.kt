@@ -21,6 +21,13 @@ class Overlay(ctx: Context) {
 
     var onPillClick: (() -> Unit)? = null
 
+    /** Çeviri kutusunun görünür olup olmadığı ve yüksekliği (piksel). Servis, kendi kutumuzu OCR'dan çıkarmak için kullanır. */
+    @Volatile
+    var boxVisible = false
+
+    @Volatile
+    var boxHeight = 0
+
     private fun px(v: Int): Int = (v * dp).toInt()
 
     private fun params(touchable: Boolean): WindowManager.LayoutParams {
@@ -60,6 +67,7 @@ class Overlay(ctx: Context) {
         pill.background = box(22)
         pill.text = "Başlıyor…"
         pill.setOnClickListener { onPillClick?.invoke() }
+        subtitle.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ -> boxHeight = bottom - top }
     }
 
     fun show(): Boolean {
@@ -78,17 +86,19 @@ class Overlay(ctx: Context) {
         }
     }
 
-    fun setSubtitle(text: String, screenW: Int, screenH: Int, bandTopPct: Int) {
+    /** bottomPx: kutunun alt kenarının ekranın altından uzaklığı (piksel). */
+    fun setSubtitle(text: String, screenW: Int, bottomPx: Int) {
         if (!added) return
         if (text.isEmpty()) {
+            boxVisible = false
             subtitle.visibility = View.GONE
             return
         }
         subtitle.maxWidth = (screenW * 0.8f).toInt()
         subtitle.text = text
         subtitle.visibility = View.VISIBLE
-        // Çeviri kutusu, okunan altyazı alanının hemen üstünde durur; böylece kendi çevirimizi tekrar okumayız.
-        subLp.y = (screenH * (100 - bandTopPct)) / 100 + px(12)
+        subLp.y = bottomPx
+        boxVisible = true
         try {
             wm.updateViewLayout(subtitle, subLp)
         } catch (e: Exception) {

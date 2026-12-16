@@ -223,7 +223,7 @@ class MainActivity : Activity() {
             override fun onStopTrackingTouch(s: SeekBar?) {}
         })
         bandCard.addView(seek)
-        bandCard.addView(tv("Oyunun altyazısı ekranın neresindeyse o kısmı kapsayacak şekilde ayarla. Çeviri kutusu bu alanın hemen üstünde görünür.", 13f, MUTED))
+        bandCard.addView(tv("Oyunun altyazısı ekranın neresindeyse o kısmı kapsayacak şekilde ayarla. Çeviri kutusu, bulunan altyazının hemen üstünde görünür.", 13f, MUTED))
         col.addView(bandCard)
 
         // Model

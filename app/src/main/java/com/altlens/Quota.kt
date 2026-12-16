@@ -16,7 +16,7 @@ class Quota(context: Context) {
 
     /** Altyazı okunan alanın üst sınırı, ekran yüksekliğinin yüzdesi olarak. */
     var bandTopPct: Int
-        get() = p.getInt("bandTop", 70)
+        get() = p.getInt("bandTop", 60)
         set(v) {
             p.edit().putInt("bandTop", v.coerceIn(40, 90)).apply()
         }
